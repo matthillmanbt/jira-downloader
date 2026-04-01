@@ -116,10 +116,11 @@ func (c *Client) DownloadAttachment(attachment Attachment, destPath string) erro
 	if err != nil {
 		return fmt.Errorf("creating file %s: %w", destPath, err)
 	}
-	defer f.Close()
 
 	if _, err := io.Copy(f, resp.Body); err != nil {
+		f.Close()
+		os.Remove(destPath)
 		return fmt.Errorf("writing %s: %w", attachment.Filename, err)
 	}
-	return nil
+	return f.Close()
 }

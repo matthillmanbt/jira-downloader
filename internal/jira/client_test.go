@@ -3,6 +3,7 @@ package jira
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 )
 
@@ -95,5 +96,40 @@ func TestGetIssueAttachments_AuthFailure(t *testing.T) {
 	expected := `authentication failed -- check your credentials`
 	if err.Error() != expected {
 		t.Errorf("expected %q, got %q", expected, err.Error())
+	}
+}
+
+func TestDownloadAttachment(t *testing.T) {
+	fileContent := "fake image data here"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, pass, ok := r.BasicAuth()
+		if !ok || user != "test@example.com" || pass != "test-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Write([]byte(fileContent))
+	}))
+	defer server.Close()
+
+	client := NewClient("https://unused.example.com", "test@example.com", "test-token")
+
+	destPath := t.TempDir() + "/downloaded.png"
+	attachment := Attachment{
+		ID:       "10001",
+		Filename: "screenshot.png",
+		Content:  server.URL + "/attachments/10001",
+	}
+
+	err := client.DownloadAttachment(attachment, destPath)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	data, err := os.ReadFile(destPath)
+	if err != nil {
+		t.Fatalf("failed to read downloaded file: %v", err)
+	}
+	if string(data) != fileContent {
+		t.Errorf("expected %q, got %q", fileContent, string(data))
 	}
 }

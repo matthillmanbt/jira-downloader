@@ -3,7 +3,9 @@ package jira
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
 )
 
 type Attachment struct {
@@ -91,4 +93,33 @@ func (c *Client) GetIssueAttachments(issueKey string) ([]Attachment, error) {
 		}
 	}
 	return attachments, nil
+}
+
+func (c *Client) DownloadAttachment(attachment Attachment, destPath string) error {
+	req, err := http.NewRequest("GET", attachment.Content, nil)
+	if err != nil {
+		return fmt.Errorf("creating request: %w", err)
+	}
+	req.SetBasicAuth(c.email, c.apiToken)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("downloading %s: %w", attachment.Filename, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("downloading %s: unexpected status %d", attachment.Filename, resp.StatusCode)
+	}
+
+	f, err := os.Create(destPath)
+	if err != nil {
+		return fmt.Errorf("creating file %s: %w", destPath, err)
+	}
+	defer f.Close()
+
+	if _, err := io.Copy(f, resp.Body); err != nil {
+		return fmt.Errorf("writing %s: %w", attachment.Filename, err)
+	}
+	return nil
 }
